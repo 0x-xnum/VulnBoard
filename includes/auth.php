@@ -38,3 +38,52 @@ function e(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
+
+function getCsrfToken(): string
+{
+    startSecureSession();
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function verifyCsrfToken(?string $token): bool
+{
+    if ($token === null || $token === '' || empty($_SESSION['csrf_token'])) {
+        return false;
+    }
+    return hash_equals($_SESSION['csrf_token'], $token);
+}
+
+function verifySameOrigin(): bool
+{
+    $host = $_SERVER['HTTP_HOST'] ?? '';
+    if ($host === '') {
+        return false;
+    }
+
+    if (!empty($_SERVER['HTTP_ORIGIN'])) {
+        $originHost = parse_url($_SERVER['HTTP_ORIGIN'], PHP_URL_HOST);
+        $originPort = parse_url($_SERVER['HTTP_ORIGIN'], PHP_URL_PORT);
+        $expected = $originPort ? "{$originHost}:{$originPort}" : $originHost;
+        return $expected === $host;
+    }
+
+    if (!empty($_SERVER['HTTP_REFERER'])) {
+        $refHost = parse_url($_SERVER['HTTP_REFERER'], PHP_URL_HOST);
+        $refPort = parse_url($_SERVER['HTTP_REFERER'], PHP_URL_PORT);
+        $expected = $refPort ? "{$refHost}:{$refPort}" : $refHost;
+        return $expected === $host;
+    }
+
+    // Allow requests where neither Origin nor Referer is sent (e.g. privacy proxies)
+    // and rely on the synchronizer CSRF token.
+    return true;
+}
+
+function sendSecurityHeaders(): void
+{
+    header("Content-Security-Policy: default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'");
+    header('X-Content-Type-Options: nosniff');
+}
